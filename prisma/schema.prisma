@@ -1,0 +1,130 @@
+// Schéma Prisma pour beezcard-dashboard (app.beezcard.re)
+// Périmètre palier 1 : users, cards, pages, page_links, page_views.
+// Reflète beezcard-schema.sql — voir ce fichier pour les tables palier 2-4
+// (contacts, tags, follow-ups...) et les comptes MySQL cloisonnés.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           BigInt   @id @default(autoincrement())
+  email        String   @unique
+  passwordHash String   @map("password_hash")
+  name         String
+  phone        String?
+  companyName  String?  @map("company_name")
+  profession   String?
+  plan         Plan     @default(card_only)
+  status       Status   @default(active)
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @default(now()) @updatedAt @map("updated_at")
+
+  cards Card[]
+  pages Page[]
+
+  @@map("users")
+}
+
+enum Plan {
+  free
+  card_only
+  pro
+}
+
+enum Status {
+  active
+  suspended
+  deleted
+}
+
+model Card {
+  id        BigInt     @id @default(autoincrement())
+  userId    BigInt     @map("user_id")
+  nfcUid    String?    @unique @map("nfc_uid")
+  status    CardStatus @default(unassigned)
+  createdAt DateTime   @default(now()) @map("created_at")
+  updatedAt DateTime   @default(now()) @updatedAt @map("updated_at")
+
+  user  User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  pages Page[]
+
+  @@index([userId])
+  @@map("cards")
+}
+
+enum CardStatus {
+  unassigned
+  active
+  lost
+  replaced
+}
+
+model Page {
+  id           BigInt   @id @default(autoincrement())
+  userId       BigInt   @map("user_id")
+  cardId       BigInt?  @map("card_id")
+  slug         String   @unique
+  displayName  String   @map("display_name")
+  tagline      String?
+  bio          String?  @db.Text
+  avatarUrl    String?  @map("avatar_url")
+  phonePublic  String?  @map("phone_public")
+  emailPublic  String?  @map("email_public")
+  whatsapp     String?  @map("whatsapp_number")
+  themeColor   String?  @map("theme_color")
+  isPublished  Boolean  @default(false) @map("is_published")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @default(now()) @updatedAt @map("updated_at")
+
+  user  User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  card  Card?      @relation(fields: [cardId], references: [id], onDelete: SetNull)
+  links PageLink[]
+  views PageView[]
+
+  @@index([userId])
+  @@index([cardId])
+  @@map("pages")
+}
+
+model PageLink {
+  id        BigInt   @id @default(autoincrement())
+  pageId    BigInt   @map("page_id")
+  label     String
+  url       String
+  icon      String?
+  sortOrder Int      @default(0) @map("sort_order")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  page Page @relation(fields: [pageId], references: [id], onDelete: Cascade)
+
+  @@index([pageId, sortOrder])
+  @@map("page_links")
+}
+
+model PageView {
+  id            BigInt     @id @default(autoincrement())
+  pageId        BigInt     @map("page_id")
+  source        ViewSource @default(direct)
+  visitorIpHash String?    @map("visitor_ip_hash")
+  userAgent     String?    @map("user_agent")
+  referrer      String?
+  createdAt     DateTime   @default(now()) @map("created_at")
+
+  page Page @relation(fields: [pageId], references: [id], onDelete: Cascade)
+
+  @@index([pageId, createdAt])
+  @@map("page_views")
+}
+
+enum ViewSource {
+  nfc
+  qr
+  direct
+  link
+}
